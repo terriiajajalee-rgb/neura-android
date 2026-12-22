@@ -1,11 +1,6 @@
 name: Build NEURA APK
 
-"on":
-workflow_dispatch:
-push:
-branches:
-- main
-- master
+on: [workflow_dispatch]
 
 jobs:
 build:
@@ -21,32 +16,29 @@ steps:
       distribution: temurin
       java-version: '17'
 
-  - name: Extract Android project ZIP
+  - name: Setup Android SDK
+    uses: android-actions/setup-android@v3
+
+  - name: Extract project ZIP
     run: |
       unzip -o neura-android.zip -d project
-      echo "Project extracted"
-      ls -la project
+      echo "ZIP extracted"
+      find project -maxdepth 4 -type f | head -100
 
-  - name: Find Android project and Gradle wrapper
+  - name: Locate Gradle wrapper
     run: |
       WRAPPER=$(find project -type f -name gradlew -print -quit)
 
       if [ -z "$WRAPPER" ]; then
-        echo "ERROR: gradlew not found in ZIP archive"
-        echo "Archive contents:"
-        find project -maxdepth 4 -type f
+        echo "ERROR: gradlew not found in ZIP"
         exit 1
       fi
 
       PROJECT_DIR=$(dirname "$WRAPPER")
-      echo "Gradle wrapper found: $WRAPPER"
-      echo "Android project directory: $PROJECT_DIR"
       echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      echo "Found project: $PROJECT_DIR"
 
-  - name: Setup Gradle
-    uses: gradle/actions/setup-gradle@v4
-
-  - name: Build Android APK
+  - name: Build APK
     run: |
       cd "$PROJECT_DIR"
       chmod +x gradlew
