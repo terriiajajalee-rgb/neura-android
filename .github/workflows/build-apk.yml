@@ -33,7 +33,6 @@ jobs:
       - name: Install Android SDK packages
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          echo "Using sdkmanager: $SDKMANAGER"
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
             "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools" || true
@@ -43,7 +42,6 @@ jobs:
         run: |
           if [ ! -f neura-android.zip ]; then
             echo "ERROR: neura-android.zip not found"
-            ls -la
             exit 1
           fi
           unzip -o neura-android.zip -d project
@@ -58,32 +56,24 @@ jobs:
             PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           else
             BUILD_FILE=$(find project -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -print -quit)
-            if [ -z "$BUILD_FILE" ]; then
-              echo "ERROR: build.gradle not found in ZIP"
-              exit 1
-            fi
             PROJECT_DIR=$(dirname "$BUILD_FILE")
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Found project root: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
-          WRAPPER=$(find project -type f -name gradlew -print -quit)
+          WRAPPER=$(find "$PROJECT_DIR" -maxdepth 2 -name gradlew -type f -print -quit)
           if [ -z "$WRAPPER" ]; then
             echo "gradlew not found — generating wrapper..."
-            if command -v gradle >/dev/null 2>&1; then
-              cd "$PROJECT_DIR"
-              gradle wrapper --gradle-version 8.9
-            else
-              echo "ERROR: gradle is not installed on runner"
-              exit 1
-            fi
+            cd "$PROJECT_DIR"
+            gradle wrapper --gradle-version 8.9
           fi
-          chmod +x "$PROJECT_DIR/gradlew"
+          ls -la "$PROJECT_DIR/gradlew"
 
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          sh ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
