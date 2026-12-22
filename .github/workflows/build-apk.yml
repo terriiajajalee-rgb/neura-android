@@ -1,4 +1,4 @@
- name: Build NEURA APK
+name: Build NEURA APK
 
 on:
   push:
@@ -24,12 +24,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept Android SDK licenses
+      - name: Show workspace and files
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls -la
+          find . -maxdepth 3 -type f | head -100
+
+      - name: Accept Android SDK licenses (safe)
+        run: |
+          SDKMANAGER=$(find /usr/local/lib/android -name sdkmanager -type f 2>/dev/null | head -n 1)
+          echo "sdkmanager path: $SDKMANAGER"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
 
       - name: Extract project ZIP
         run: |
+          if [ ! -f neura-android.zip ]; then
+            echo "ERROR: neura-android.zip not found in repository root!"
+            ls -la
+            exit 1
+          fi
           unzip -o neura-android.zip -d project
           echo "ZIP extracted"
           find project -maxdepth 4 -type f | head -100
