@@ -2,9 +2,7 @@ name: Build NEURA APK
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -24,27 +22,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Show workspace and files
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls -la
-          find . -maxdepth 3 -type f | head -100
-
-      - name: Accept Android SDK licenses (safe)
-        run: |
-          SDKMANAGER=$(find /usr/local/lib/android -name sdkmanager -type f 2>/dev/null | head -n 1)
-          echo "sdkmanager path: $SDKMANAGER"
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          fi
-
       - name: Extract project ZIP
         run: |
-          if [ ! -f neura-android.zip ]; then
-            echo "ERROR: neura-android.zip not found in repository root!"
-            ls -la
-            exit 1
-          fi
           unzip -o neura-android.zip -d project
           echo "ZIP extracted"
           find project -maxdepth 4 -type f | head -100
@@ -53,12 +32,12 @@ jobs:
         run: |
           WRAPPER=$(find project -type f -name gradlew -print -quit)
           if [ -z "$WRAPPER" ]; then
-            echo "ERROR: gradlew not found in ZIP"
+            echo "ERROR: gradlew not found"
             exit 1
           fi
           PROJECT_DIR=$(dirname "$WRAPPER")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
+          echo "Found: $PROJECT_DIR"
 
       - name: Build APK
         run: |
