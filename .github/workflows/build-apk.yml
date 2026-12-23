@@ -1,91 +1,87 @@
 name: Build NEURA APK
 
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
 
 permissions:
-contents: read
+  contents: read
 
 jobs:
-build:
-runs-on: ubuntu-latest
-timeout-minutes: 30
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v6
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-  - name: Setup Java 17
-    uses: actions/setup-java@v5
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Setup Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
 
-  - name: Setup Android SDK
-    uses: android-actions/setup-android@v4
-    with:
-      packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
+      - name: Setup Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
 
-  - name: Extract Android project ZIP
-    run: |
-      test -f neura-android.zip
-      unzip -o neura-android.zip -d project
+      - name: Extract project
+        run: |
+          test -f neura-android.zip
+          unzip -q -o neura-android.zip -d project
+          test -f project/settings.gradle.kts
 
-      test -f project/settings.gradle.kts
-      test -f project/app/build.gradle.kts
-      test -f project/app/src/main/AndroidManifest.xml
+      - name: Build debug APK
+        working-directory: project
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      echo "Android project files found"
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: neura-apk
+          path: project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error name: Build NEURA APK
 
-  - name: Fix Gradle plugin configuration
-    run: |
-      cat > project/settings.gradle.kts <<'EOF'
-      pluginManagement {
-          repositories {
-              google()
-              mavenCentral()
-              gradlePluginPortal()
-          }
-          plugins {
-              id("com.android.application") version "8.8.2"
-              id("org.jetbrains.kotlin.android") version "2.0.21"
-          }
-      }
+on:
+  workflow_dispatch:
 
-      dependencyResolutionManagement {
-          repositories {
-              google()
-              mavenCentral()
-          }
-      }
+permissions:
+  contents: read
 
-      rootProject.name = "Neura"
-      include(":app")
-      EOF
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
-      cat > project/build.gradle.kts <<'EOF'
-      plugins {
-          id("com.android.application") apply false
-          id("org.jetbrains.kotlin.android") apply false
-      }
-      EOF
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
-  - name: Setup Gradle 8.10.2
-    uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.10.2'
+      - name: Setup Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
 
-  - name: Build APK
-    run: |
-      gradle -p project assembleDebug --stacktrace
+      - name: Setup Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
 
-  - name: Verify APK exists
-    run: |
-      test -f project/app/build/outputs/apk/debug/app-debug.apk
-      ls -lh project/app/build/outputs/apk/debug/app-debug.apk
+      - name: Extract project
+        run: |
+          test -f neura-android.zip
+          unzip -q -o neura-android.zip -d project
+          test -f project/settings.gradle.kts
 
-  - name: Upload APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: neura-apk
-      path: project/app/build/outputs/apk/debug/app-debug.apk
-      if-no-files-found: error
+      - name: Build debug APK
+        working-directory: project
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: neura-apk
+          path: project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
