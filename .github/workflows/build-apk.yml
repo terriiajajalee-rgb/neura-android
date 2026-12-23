@@ -89,9 +89,9 @@ jobs:
           cd "$PROJECT_DIR"
           sh "$WRAPPER_PATH" assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK
+      - - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: neura-apk
-          path: ${{ env.PROJECT_DIR }}/**/build/outputs/apk/debug/*.apk
+          path: project/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
