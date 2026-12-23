@@ -1,96 +1,91 @@
 name: Build NEURA APK
 
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+on: [workflow_dispatch]
 
 permissions:
-  contents: read
+contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
+timeout-minutes: 30
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+steps:
+  - name: Checkout repository
+    uses: actions/checkout@v6
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+  - name: Setup Java 17
+    uses: actions/setup-java@v5
+    with:
+      distribution: temurin
+      java-version: '17'
 
-      - name: Accept Android SDK licenses
-        run: |
-          mkdir -p "$ANDROID_HOME/licenses"
-          echo "8933bad161af4178b1185d1a37fbf41ea5269c55" > "$ANDROID_HOME/licenses/android-sdk-license"
-          echo "d56f5187479451eabf01fb78af6dfcb131a6481e" >> "$ANDROID_HOME/licenses/android-sdk-license"
-          echo "24333f8a63b6825ea9c5514f83c2829b004d1fee" >> "$ANDROID_HOME/licenses/android-sdk-license"
-          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$ANDROID_HOME/licenses/android-sdk-preview-license"
+  - name: Setup Android SDK
+    uses: android-actions/setup-android@v4
+    with:
+      packages: 'platforms;android-35 build-tools;35.0.0 platform-tools'
 
-      - name: Install Android SDK packages
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n 1)
-          echo "Using sdkmanager: $SDKMANAGER"
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools" || true
-          fi
+  - name: Extract Android project ZIP
+    run: |
+      test -f neura-android.zip
+      unzip -o neura-android.zip -d project
 
-      - name: Extract project ZIP
-        run: |
-          if [ ! -f neura-android.zip ]; then
-            echo "ERROR: neura-android.zip not found"
-            ls -la
-            exit 1
-          fi
-          unzip -o neura-android.zip -d project
-          echo "=== Extracted files ==="
-          find . -maxdepth 5 -type f | head -100
+      test -f project/settings.gradle.kts
+      test -f project/app/build.gradle.kts
+      test -f project/app/src/main/AndroidManifest.xml
 
-      - name: Locate or generate Gradle wrapper
-        run: |
-          set -e
-          SETTINGS_FILE=$(find project -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -print -quit)
-          if [ -n "$SETTINGS_FILE" ]; then
-            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          else
-            BUILD_FILE=$(find project -type f \( -name "build.gradle" -o -name "build.gradle.kts" \) -print -quit)
-            if [ -z "$BUILD_FILE" ]; then
-              echo "ERROR: build.gradle not found in ZIP"
-              exit 1
-            fi
-            PROJECT_DIR=$(dirname "$BUILD_FILE")
-          fi
-          PROJECT_DIR=$(realpath "$PROJECT_DIR")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project root: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+      echo "Android project files found"
 
-          WRAPPER=$(find project -type f -name gradlew -print -quit)
-          if [ -z "$WRAPPER" ]; then
-            echo "gradlew not found — generating wrapper..."
-            cd "$PROJECT_DIR"
-            gradle wrapper --gradle-version 8.9
-            WRAPPER=$(find project -type f -name gradlew -print -quit)
-          fi
-          if [ -z "$WRAPPER" ]; then
-            echo "ERROR: gradlew still not found after generation"
-            exit 1
-          fi
-          WRAPPER=$(realpath "$WRAPPER")
-          echo "Found wrapper at: $WRAPPER"
-          echo "WRAPPER_PATH=$WRAPPER" >> "$GITHUB_ENV"
+  - name: Fix Gradle plugin configuration
+    run: |
+      cat > project/settings.gradle.kts <<'EOF'
+      pluginManagement {
+          repositories {
+              google()
+              mavenCentral()
+              gradlePluginPortal()
+          }
+          plugins {
+              id("com.android.application") version "8.8.2"
+              id("org.jetbrains.kotlin.android") version "2.0.21"
+          }
+      }
 
-      - name: Build APK
-        run: |
-          cd "$PROJECT_DIR"
-          sh "$WRAPPER_PATH" assembleDebug --no-daemon --stacktrace
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: neura-apk
-          path: project/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+      dependencyResolutionManagement {
+          repositories {
+              google()
+              mavenCentral()
+          }
+      }
+
+      rootProject.name = "Neura"
+      include(":app")
+      EOF
+
+      cat > project/build.gradle.kts <<'EOF'
+      plugins {
+          id("com.android.application") apply false
+          id("org.jetbrains.kotlin.android") apply false
+      }
+      EOF
+
+  - name: Setup Gradle 8.10.2
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.10.2'
+
+  - name: Build APK
+    run: |
+      gradle -p project assembleDebug --stacktrace
+
+  - name: Verify APK exists
+    run: |
+      test -f project/app/build/outputs/apk/debug/app-debug.apk
+      ls -lh project/app/build/outputs/apk/debug/app-debug.apk
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: neura-apk
+      path: project/app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
